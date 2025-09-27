@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>La Hormiga - Mapa de Alertas</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <style>
+        body { font-family: Arial, sans-serif; margin:0; padding:0; overflow:hidden; background:#f0f2f5; }
+        #map-container { position:fixed; top:0; left:0; width:100%; height:100%; z-index:1; }
+        #map { width:100%; height:100%; }
+        .top-nav { position:fixed; top:0; left:0; width:100%; background:rgba(255,255,255,0.9); box-shadow:0 2px 5px rgba(0,0,0,0.1); z-index:3; display:flex; justify-content:flex-start; padding:10px 20px; }
+        .top-nav button { background:none; border:none; padding:10px 20px; font-size:1rem; cursor:pointer; transition:color .3s; }
+        .top-nav button:hover { color:#00AF87; }
+        .panel { position:fixed; left:0; top:50px; bottom:0; width:350px; background:rgba(255,255,255,0.95); box-shadow:2px 0 10px rgba(0,0,0,0.1); z-index:2; display:flex; flex-direction:column; padding:20px; gap:15px; overflow-y:auto; }
+        .panel h2 { text-align:center; font-size:1.2rem; font-weight:bold; color:#0084CA; margin:0; }
+        .panel-content h3 { color:#00AF87; margin-top:20px; }
+        .panel-content ul { padding-left:20px; }
+        /* Chatbot styles */
+        #chatbot-panel .chat-body { flex-grow:1; display:flex; flex-direction:column; overflow-y:auto; gap:10px; padding-right:5px; }
+        .message-bubble { display:flex; gap:10px; align-items:flex-start; background:#e9ecef; padding:10px; border-radius:10px; max-width:85%; }
+        .message-bubble.user { background:#d4edda; justify-content:flex-end; align-self:flex-end; }
+        .character-icon { width:40px; height:40px; flex-shrink:0; border-radius:50%; object-fit:cover; }
+        .chat-text { word-wrap:break-word; white-space:pre-wrap; }
+        .chat-input-container { display:flex; gap:10px; padding-top:10px; border-top:1px solid #ccc; }
+        .chat-input { flex-grow:1; padding:10px; border-radius:20px; border:1px solid #ccc; }
+        .send-btn { background:#0084CA; color:white; border:none; padding:10px 20px; border-radius:20px; cursor:pointer; }
+        .send-btn:hover { background:#00AF87; }
+        .leaflet-popup-content-wrapper { border-radius:10px; box-shadow:0 2px 10px rgba(0,0,0,0.1); }
+        .leaflet-popup-content-wrapper .leaflet-popup-content { padding:15px; }
+        .report-popup-form { display:flex; flex-direction:column; gap:10px; min-width:220px; }
+        .report-popup-form select, .report-popup-form textarea { width:100%; padding:8px; border-radius:5px; border:1px solid #ccc; }
+        .report-popup-form button { background:#0084CA; color:white; border:none; padding:10px 15px; border-radius:5px; cursor:pointer; }
+    </style>
+</head>
+<body>
+    <div class="top-nav">
+        <button id="chatbot-btn">Chatbot</button>
+        <button id="education-btn">Educación</button>
+        <button id="logout-btn" style="margin-left:auto;">Salir</button>
+    </div>
+
+    <div id="map-container"><div id="map"></div></div>
+
+    <div id="chatbot-panel" class="panel">
+        <h2>La Hormiga</h2>
+        <div class="chat-body" id="chat-body">
+            <div class="message-bubble">
+                <img class="character-icon" src="/Gemini_Generated_Image_61qp0b61qp0b61qp (1)-convertido-de-png (1) (1).png" alt="La Hormiga"/>
+                <div class="chat-text">¡Hola! Soy La Hormiga, tu asistente. Puedo avisarte si hay incidentes en la ruta que consultas.</div>
+            </div>
+        </div>
+        <div class="chat-input-container">
+            <input type="text" id="chat-input" class="chat-input" placeholder="Escribe tu consulta..." />
+            <button class="send-btn" id="send-btn">Enviar</button>
+        </div>
+    </div>
+
+    <div id="education-panel" class="panel" style="display:none;">
+        <h2>Módulo Educativo</h2>
+        <div class="panel-content">
+            <h3>En caso de Terremoto</h3>
+            <ul>
+                <li>Agáchate, cúbrete y agárrate debajo de un mueble resistente.</li>
+                <li>Aléjate de ventanas y objetos que puedan caer.</li>
+            </ul>
+            <h3>En caso de Inundación</h3>
+            <ul>
+                <li>Evacúa si las autoridades lo indican.</li>
+                <li>No camines ni conduzcas a través del agua.</li>
+            </ul>
+            <h3>En caso de Incendio</h3>
+            <ul>
+                <li>Evacúa y no uses ascensores.</li>
+                <li>Arrástrate por el suelo para evitar humo.</li>
+            </ul>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <script>
+        const SERVER_URL = 'http://localhost:3000';
+        const chatbotPanel = document.getElementById("chatbot-panel");
+        const educationPanel = document.getElementById("education-panel");
+        const chatbotBtn = document.getElementById("chatbot-btn");
+        const educationBtn = document.getElementById("education-btn");
+        const logoutBtn = document.getElementById("logout-btn");
+        const chatBody = document.getElementById("chat-body");
+        const chatInput = document.getElementById("chat-input");
+        const sendBtn = document.getElementById("send-btn");
+
+        // Función para cargar y mostrar los incidentes desde el servidor
+        async function loadAndDisplayReports() {
+            try {
+                const response = await fetch(`${SERVER_URL}/api/reports`);
+                if (!response.ok) throw new Error('Error al cargar los reportes');
+                const reports = await response.json();
+                reports.forEach(report => {
+                    const marker = L.marker([report.lat, report.lng]).addTo(map);
+                    marker.bindPopup(`<b>Tipo:</b> ${report.type}<br><b>Descripción:</b> ${report.description || "Sin descripción"}`);
+                });
+            } catch (error) {
+                console.error('Error al cargar los reportes:', error);
+                // Aquí puedes mostrar un mensaje de error si es necesario
+            }
+        }
+        
+        // Tu función de logout
+        function logout() {
+            localStorage.removeItem("token");
+            window.location.href = `${SERVER_URL}/index.html`; // Ruta absoluta para evitar errores
+        }
+
+        // Tu función de validación
+        async function validate() {
+            const token = localStorage.getItem("token");
+            if (!token) return logout();
+            try {
+                const res = await fetch(`${SERVER_URL}/api/validate`, { headers: { "Authorization": "Bearer " + token } });
+                if (!res.ok) logout();
+            } catch (err) {
+                console.warn("No se pudo validar (fetch falló):", err);
+            }
+        }
+        validate();
+
+        const map = L.map("map").setView([12.115, -86.236], 12);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+
+        // Carga los reportes existentes al iniciar la página
+        loadAndDisplayReports();
+        
+        // Lógica de los paneles
+        chatbotBtn.addEventListener('click', () => {
+            chatbotPanel.style.display = 'flex';
+            educationPanel.style.display = 'none';
+        });
+
+        educationBtn.addEventListener('click', () => {
+            chatbotPanel.style.display = 'none';
+            educationPanel.style.display = 'flex';
+        });
+
+        logoutBtn.addEventListener('click', logout);
+
+        // Lógica de reportes al hacer clic en el mapa
+        map.on('click', (e) => {
+            const lat = e.latlng.lat;
+            const lng = e.latlng.lng;
+
+            const popupContent = `
+                <div class="report-popup-form">
+                    <h3>Reportar Incidente</h3>
+                    <select id="popup-incidentType">
+                        <option value="Inundación">Inundación</option>
+                        <option value="Deslave">Deslave</option>
+                        <option value="Incendio">Incendio</option>
+                        <option value="Sismo">Sismo</option>
+                        <option value="Meteorológico">Evento Meteorológico</option>
+                    </select>
+                    <textarea id="popup-incidentDescription" rows="3" placeholder="Descripción del incidente..."></textarea>
+                    <button id="popup-reportBtn">Reportar</button>
+                </div>
+            `;
+
+            const popup = L.popup()
+                .setLatLng(e.latlng)
+                .setContent(popupContent)
+                .openOn(map);
+
+            document.getElementById("popup-reportBtn").addEventListener("click", () => {
+                const incidentType = document.getElementById("popup-incidentType").value;
+                const incidentDescription = document.getElementById("popup-incidentDescription").value;
+                const token = localStorage.getItem("token");
+
+                // Envía el reporte al servidor
+                fetch(`${SERVER_URL}/api/report`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({
+                        lat: lat,
+                        lng: lng,
+                        type: incidentType,
+                        description: incidentDescription
+                    })
+                }).then(response => {
+                    if (response.ok) {
+                        const newMarker = L.marker([lat, lng]).addTo(map);
+                        newMarker.bindPopup(`<b>¡Reporte Recibido!</b><br><b>Tipo:</b> ${incidentType}<br><b>Descripción:</b> ${incidentDescription || "Sin descripción"}`).openPopup();
+                        map.closePopup(popup);
+                    } else {
+                        alert("Error al enviar el reporte. Asegúrate de que tu servidor esté funcionando.");
+                    }
+                }).catch(error => {
+                    console.error('Error:', error);
+                    alert("Error de conexión al servidor. Revisa la consola para más detalles.");
+                });
+            });
+        });
+
+        // Lógica de Chatbot
+        function escapeHtml(s) {
+            if (!s) return '';
+            return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+        }
+        function appendUserMessage(text) {
+            const userBubble = document.createElement("div");
+            userBubble.className = "message-bubble user";
+            userBubble.innerHTML = `<div class="chat-text">${escapeHtml(text)}</div>`;
+            chatBody.appendChild(userBubble);
+            chatBody.scrollTop = chatBody.scrollHeight;
+        }
+        function appendBotMessage(text) {
+            const botBubble = document.createElement("div");
+            botBubble.className = "message-bubble";
+            botBubble.innerHTML = `<img class="character-icon" src="/Gemini_Generated_Image_61qp0b61qp0b61qp (1)-convertido-de-png (1) (1).png" alt="La Hormiga"/> <div class="chat-text">${escapeHtml(text)}</div>`;
+            chatBody.appendChild(botBubble);
+            chatBody.scrollTop = chatBody.scrollHeight;
+        }
+
+        sendBtn.addEventListener("click", async () => {
+            const userMessage = chatInput.value;
+            if (userMessage.trim() === "") return;
+            appendUserMessage(userMessage);
+
+            try {
+                const response = await fetch(`${SERVER_URL}/api/chatbot-query`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ query: userMessage })
+                });
+
+                if (!response.ok) throw new Error('Error al conectar con el chatbot del servidor');
+
+                const data = await response.json();
+                
+                // Muestra la respuesta del servidor en el chat
+                setTimeout(() => appendBotMessage(data.message), 250);
+
+            } catch (error) {
+                console.error('Error:', error);
+                setTimeout(() => appendBotMessage("Lo siento, hubo un error al buscar incidentes. Intenta de nuevo más tarde."), 250);
+            }
+
+            chatInput.value = "";
+            chatInput.focus();
+        });
+    </script>
+</body>
+</html>

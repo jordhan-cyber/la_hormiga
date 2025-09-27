@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Login</title>
+  <style>
+    :root {
+      --primary-color: #4CAF50; /* Un verde vibrante */
+      --secondary-color: #007bff; /* Azul para el botón de login */
+      --text-color-dark: #333;
+      --text-color-light: #fff;
+      --bg-light: #f4f7f6;
+      --border-color: #e0e0e0;
+      --shadow-color: rgba(0, 0, 0, 0.1);
+    }
+
+    body {
+      font-family: 'Poppins', sans-serif;
+      margin: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh; /* Usa min-height para asegurar que ocupe toda la altura */
+      background: linear-gradient(135deg, var(--bg-light) 0%, #e0e6e9 100%); /* Fondo degradado */
+      color: var(--text-color-dark);
+    }
+
+    .box {
+      background: var(--text-color-light);
+      padding: 35px 40px; /* Más padding para un look espacioso */
+      border-radius: 12px;
+      box-shadow: 0 10px 30px var(--shadow-color); /* Sombra más pronunciada */
+      width: 320px; /* Ancho fijo para el formulario */
+      text-align: center;
+      transition: transform 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .box:hover {
+      transform: translateY(-5px); /* Pequeño efecto hover */
+      box-shadow: 0 15px 40px var(--shadow-color);
+    }
+
+    h2 {
+      font-size: 1.8rem; /* Tamaño de fuente más grande */
+      color: var(--text-color-dark);
+      margin-bottom: 30px;
+      font-weight: 600;
+    }
+
+    input {
+      display: block;
+      width: calc(100% - 20px); /* Ajuste para padding */
+      padding: 12px 10px;
+      margin: 15px 0;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      font-size: 1rem;
+      color: var(--text-color-dark);
+      transition: border-color 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    input::placeholder {
+      color: #999;
+    }
+
+    input:focus {
+      border-color: var(--primary-color);
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.2); /* Sombra al enfocar */
+    }
+
+    button {
+      display: block;
+      width: 100%;
+      padding: 12px;
+      margin: 15px 0 10px 0; /* Espaciado entre botones */
+      border: none;
+      border-radius: 8px;
+      font-size: 1.1rem;
+      font-weight: 500;
+      color: var(--text-color-light);
+      cursor: pointer;
+      transition: background-color 0.3s ease, transform 0.2s ease;
+    }
+
+    button:first-of-type { /* Botón de Ingresar */
+      background-color: var(--secondary-color);
+    }
+
+    button:first-of-type:hover {
+      background-color: #0056b3; /* Tono más oscuro de azul */
+      transform: translateY(-2px);
+    }
+
+    button:last-of-type { /* Botón de Registrarse */
+      background-color: var(--primary-color);
+    }
+
+    button:last-of-type:hover {
+      background-color: #388E3C; /* Tono más oscuro de verde */
+      transform: translateY(-2px);
+    }
+
+    #msg {
+      margin-top: 20px;
+      font-size: 0.95rem;
+      color: #666;
+    }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h2>Login / Registro</h2>
+    <input id="user" placeholder="Usuario" />
+    <input id="pass" type="password" placeholder="Contraseña" />
+    <button onclick="login()">Ingresar</button>
+    <button onclick="register()">Registrarse</button>
+    <p id="msg"></p>
+  </div>
+
+  <script>
+const SERVER_URL = 'http://localhost:3000';
+
+    async function register() {
+      const user = document.getElementById("user").value;
+      const pass = document.getElementById("pass").value;
+      
+      const res = await fetch(`${SERVER_URL}/api/register`, {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({ username:user, password:pass })
+      });
+      const data = await res.json();
+      document.getElementById("msg").innerText = data.message || data.error;
+    }
+
+    async function login() {
+      const user = document.getElementById("user").value;
+      const pass = document.getElementById("pass").value;
+      
+      const res = await fetch(`${SERVER_URL}/api/login`, {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({ username:user, password:pass })
+      });
+      const data = await res.json();
+      if(res.ok) {
+        localStorage.setItem("token", data.token);
+        window.location.href = `${SERVER_URL}/map.html`;
+      } else {
+        document.getElementById("msg").innerText = data.error;
+      }
+    }
+  </script>
+</body>
+</html>
